@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <!-- 加入 viewport-fit=cover 以支援瀏海螢幕的安全區域 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>獻 烘焙 Iminding Bakery</title>
+    <!-- 引入 React 和 ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- 引入 Babel 用於解析 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 設定 Tailwind 配置 (可選) -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Noto Sans TC', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        /* 隱藏滾動條但保持功能 */
+        .scrollbar-hide::-webkit-scrollbar {
+            display: none;
+        }
+        .scrollbar-hide {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 安全區域設定 (針對 iPhone X 以上的底部横條與頂部瀏海) */
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        .pt-safe {
+            padding-top: env(safe-area-inset-top);
+        }
+    </style>
+</head>
+<body class="bg-stone-50 text-stone-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        // ==========================================
+        // 0. 圖示元件 (手動定義 SVG 以免除依賴)
+        // ==========================================
+        const Icon = ({ path, size = 24, className = "", strokeWidth = 2 }) => (
+            <svg 
+                xmlns="http://www.w3.org/2000/svg" 
+                width={size} 
+                height={size} 
+                viewBox="0 0 24 24" 
+                fill="none" 
+                stroke="currentColor" 
+                strokeWidth={strokeWidth} 
+                strokeLinecap="round" 
+                strokeLinejoin="round" 
+                className={className}
+            >
+                <g dangerouslySetInnerHTML={{ __html: path }} />
+            </svg>
+        );
+
+        const icons = {
+            X: (props) => <Icon path='<path d="M18 6 6 18"/><path d="m6 6 12 12"/>' {...props} />,
+            Globe: (props) => <Icon path='<circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/>' {...props} />,
+            Leaf: (props) => <Icon path='<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>' {...props} />,
+            Info: (props) => <Icon path='<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>' {...props} />,
+            Utensils: (props) => <Icon path='<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>' {...props} />,
+            ChevronRight: (props) => <Icon path='<path d="m9 18 6-6-6-6"/>' {...props} />,
+            ChevronLeft: (props) => <Icon path='<path d="m15 18-6-6 6-6"/>' {...props} />,
+            Newspaper: (props) => <Icon path='<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8"/><path d="M10 10h8"/>' {...props} />,
+            UtensilsCrossed: (props) => <Icon path='<path d="m16 2-2.3 2.3a3 3 0 0 0 0 4.2l1.8 1.8a3 3 0 0 0 4.2 0L22 8"/><path d="M15 15 3.3 3.3a4.2 4.2 0 0 0 0 6l7.3 7.3c.7.7 2 .7 2.8 0L15 15Zm0 0 7 7"/><path d="m2.1 21.8 6.4-6.3"/><path d="m19 5-7 7"/>' {...props} />,
+            Award: (props) => <Icon path='<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>' {...props} />,
+            Star: (props) => <Icon path='<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' {...props} />,
+            ShoppingBag: (props) => <Icon path='<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' {...props} />,
+            MapPin: (props) => <Icon path='<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>' {...props} />,
+            Navigation: (props) => <Icon path='<polygon points="3 11 22 2 13 21 11 13 3 11"/>' {...props} />,
+            Home: (props) => <Icon path='<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>' {...props} />
+        };
+
+        const { X, Globe, Leaf, Info, Utensils, ChevronRight, ChevronLeft, Newspaper, UtensilsCrossed, Award, Star, ShoppingBag, MapPin, Navigation, Home } = icons;
+
+        // ==========================================
+        // 0. 全域設定 & LOGO
+        // ==========================================
+        const LOGO_URL = "https://i.meee.com.tw/vodcpFB.png";
+
+        const LANG_OPTIONS = [
+            { code: 'zh', short: '中', label: '中文', flag: '🇹🇼' },
+            { code: 'jp', short: '日', label: '日本語', flag: '🇯🇵' },
+            { code: 'en', short: 'EN', label: 'English', flag: '🇺🇸' }
+        ];
+
+        const HTML_LANG_MAP = {
+            zh: 'zh-TW',
+            jp: 'ja',
+            en: 'en'
+        };
+
+        const uiText = {
+            brandTitle: { zh: '獻 烘焙', jp: 'Iminding Bakery', en: 'Iminding Bakery' },
+            tagline: {
+                zh: '做最好的禮，給最重要的人',
+                jp: '最高の贈り物を、最も大切な人へ',
+                en: 'The finest gift for those who matter most'
+            },
+            backHome: { zh: '回首頁', jp: 'ホームに戻る', en: 'Back to Home' },
+            viewDetails: { zh: '查看詳情', jp: '詳しく見る', en: 'View Details' },
+            awardBadge: { zh: '得獎訊息', jp: 'AWARD NEWS', en: 'AWARD NEWS' },
+            googleMap: { zh: 'Google Map 查看地圖', jp: 'Googleマップで見る', en: 'View on Google Maps' },
+            distanceLabel: { zh: '距離', jp: '距離', en: 'DISTANCE' },
+            highlights: { zh: '特色說明', jp: '特徴・こだわり', en: 'Highlights' },
+            ingredients: { zh: '使用食材', jp: '使用食材', en: 'Ingredients' },
+            close: { zh: '關閉', jp: '閉じる', en: 'Close' },
+            navMenu: { zh: '體驗產品', jp: '商品体験', en: 'Products' },
+            navNews: { zh: '得獎訊息', jp: '受賞ニュース', en: 'Award News' },
+            navInfo: { zh: '店家資訊', jp: '店舗情報', en: 'Store Info' }
+        };
+
+        function LangSwitcher({ lang, onSelectLang, variant = 'header' }) {
+            const isModal = variant === 'modal';
+            return (
+                <div
+                    className={
+                        isModal
+                            ? "bg-black/50 backdrop-blur p-0.5 rounded-full border border-white/20 flex items-center shadow-sm"
+                            : "bg-stone-100 p-0.5 rounded-full border border-stone-200 flex items-center shrink-0"
+                    }
+                    role="group"
+                    aria-label="Language switcher"
+                >
+                    {LANG_OPTIONS.map((opt) => {
+                        const active = lang === opt.code;
+                        return (
+                            <button
+                                key={opt.code}
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSelectLang(opt.code);
+                                }}
+                                className={`px-2 py-1 rounded-full text-[11px] font-bold transition-all ${
+                                    active
+                                        ? isModal
+                                            ? 'bg-amber-600 text-white shadow-sm'
+                                            : 'bg-amber-700 text-white shadow-sm'
+                                        : isModal
+                                            ? 'text-white/80 hover:text-white'
+                                            : 'text-stone-500 hover:text-stone-800'
+                                }`}
+                                aria-pressed={active}
+                            >
+                                {opt.short}
+                            </button>
+                        );
+                    })}
+                </div>
+            );
+        }
+
+        // ==========================================
+        // 1. 產品資料
+        // ==========================================
+        const products = [
+        {
+            id: 1,
+            name: { zh: "NO.1 嵐山焙茶", jp: "NO.1 嵐山ほうじ茶", en: "NO.1 Arashiyama Hojicha" },
+            desc: {
+            zh: "焙煎茶的葉跟莖用高溫焙炒，風味芳香濃郁呈褐色。通過高溫焙炒降低茶葉的苦澀味突顯清爽風味，搭配卡士達醬製成內餡，茶香豐厚不過甜膩，是喜愛茶類又怕太甜的人的首選。",
+            jp: "高温で焙煎した茶葉と茎を使用し、芳醇な香りと褐色が特徴です。焙煎により苦味を抑え、すっきりとした風味を引き立てました。カスタードクリームと合わせることで、お茶の香りが豊かで甘すぎない、甘いものが苦手な方にもおすすめの一品です。",
+            en: "Roasted green tea leaves and stems are toasted at high heat to create a rich aroma and deep amber hue. High-temperature roasting softens bitterness and brings out a clean, smooth finish. Blended with creamy custard, it delivers a robust tea fragrance without being overly sweet—an ideal choice for tea lovers who prefer lighter sweetness."
+            },
+            ingredients: { zh: "靜岡日式焙茶粉", jp: "静岡産ほうじ茶パウダー", en: "Shizuoka Japanese Hojicha Powder" },
+            images: [
+            "https://i.meee.com.tw/pZEWxZ2.png",
+            "https://i.meee.com.tw/IN4idKU.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 2,
+            name: { zh: "NO.2 禾都伯爵茶", jp: "NO.2 禾都アールグレイ", en: "NO.2 Hedu Earl Grey" },
+            desc: {
+            zh: "伯爵茶葉的特殊香氣融合卡士達醬製成的餡料，是大家都不陌生的經典好滋味，屬於茶類甜點常見口味，廣受大眾歡迎。",
+            jp: "アールグレイ特有の香りとカスタードクリームを融合させたフィリングを使用しています。誰もが親しみのある定番の美味しさで、幅広い層に愛される人気の紅茶スイーツです。",
+            en: "The signature citrusy aroma of Earl Grey tea leaves infused into smooth custard cream—a timeless, familiar flavor beloved by tea dessert fans of all ages."
+            },
+            ingredients: { zh: "錫蘭紅茶葉及佛手柑", jp: "セイロン紅茶葉・ベルガモット", en: "Ceylon Black Tea Leaves, Bergamot" },
+            images: [
+            "https://i.meee.com.tw/zddNTwS.jpg",
+            "https://i.meee.com.tw/A48tflL.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 3,
+            name: { zh: "NO.3 抹茶麻糬蛋塔", jp: "NO.3 抹茶餅エッグタルト", en: "NO.3 Matcha Mochi Egg Tart" },
+            desc: {
+            zh: "千層塔皮蛋塔增加酥脆口感，搭配上抹茶內餡，反而溫潤且完美融合奶香和茶香，讓整體吃起來不會太乾導致難以下嚥。加上夾層的麻糬，讓整個飲食體驗更加豐富有層次。",
+            jp: "サクサクの千層タルト生地に抹茶フィリングを合わせました。ミルクと抹茶の香りが完璧に調和し、しっとりとした口当たりです。中に入ったお餅（麻糬）が食感のアクセントとなり、層のある豊かな味わいを楽しめます。",
+            en: "A crisp, flaky mille-feuille tart shell paired with smooth matcha filling that harmonizes creamy milk and earthy tea notes so it never feels dry. A chewy mochi layer inside adds delightful texture and depth to every bite."
+            },
+            ingredients: { zh: "臺灣產抹茶粉、臺灣麻糬", jp: "台湾産抹茶パウダー・台湾産麻糬（お餅）", en: "Taiwanese Matcha Powder, Taiwanese Mochi" },
+            images: [
+            "https://i.meee.com.tw/kdVG4Dm.png",
+            "https://i.meee.com.tw/qkMzEEs.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 4,
+            name: { zh: "NO.4 琥珀焦糖海鹽", jp: "NO.4 琥珀キャラメルシーソルト", en: "NO.4 Amber Salted Caramel" },
+            desc: {
+            zh: "以焦糖醬為主軸的甜點，是喜愛吃塔類蛋糕甜點的人不可錯過的品項。在焦糖中加入海鹽，形成甜中帶點鹹的完美平衡，不會太過於甜，是能一人吃掉一顆的大人系甜品。",
+            jp: "キャラメルソースを主役にした、タルト好きにはたまらない一品。キャラメルに海塩を加えることで、甘じょっぱい絶妙なバランスを実現。「甘すぎるのは苦手」という方でもペロリと食べられる、大人のスイーツです。",
+            en: "A caramel-forward treat crafted for tart lovers. A touch of sea salt balances the rich sweetness with a delicate savory edge—never cloying, making it a refined, grown-up dessert you can easily enjoy all on your own."
+            },
+            ingredients: { zh: "每日手工熬煮焦糖、lotus蓮花餅", jp: "毎日手作りするキャラメル・ロータスビスケット", en: "Daily House-Cooked Caramel, Lotus Biscoff Biscuit" },
+            images: [
+            "https://i.meee.com.tw/hu77sQG.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 5,
+            name: { zh: "NO.5 AOP秋日楓糖", jp: "NO.5 AOPオータムメープル", en: "NO.5 AOP Autumn Maple" },
+            desc: {
+            zh: "從丹麥酥皮(可頌)的原料就使用法國AOP認證奶油製作而成，品質更加穩定，有專業把關。最後在可頌表層抹上楓糖漿，增加楓糖香氣，也讓整體更上一層。",
+            jp: "クロワッサン生地には、品質と伝統製法が保証されたフランスAOP認定の発酵バターを贅沢に使用。仕上げにメープルシロップを塗り、香りをプラスすることで、さらに風味豊かな味わいに仕上げました。",
+            en: "Made from the ground up with French AOP-certified butter for consistent, artisanal quality in every flaky Danish croissant layer. Finished with a brush of maple syrup on top to elevate the aroma and depth of flavor."
+            },
+            ingredients: { zh: "法國AOP產區所生產的奶油、楓糖漿", jp: "フランスAOP産区バター・メープルシロップ", en: "French AOP-Certified Butter, Maple Syrup" },
+            images: [
+            "https://i.meee.com.tw/g3sAg4K.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 6,
+            name: { zh: "NO.6 脆糖生乳可頌", jp: "NO.6 ブリュレ生クリームクロワッサン", en: "NO.6 Crème Brûlée Fresh Cream Croissant" },
+            desc: {
+            zh: "手工熬煮的焦糖製成表層糖衣，與獻烘焙的初心「可頌」做結合。餡料則採用日本北海道十勝的鮮奶油，以北海道的驕傲與美味為基礎，做出奶香四溢的生乳內餡。",
+            jp: "表面は手作りのキャラメルでコーティング。中には北海道十勝産の生クリームをたっぷりと詰め込みました。北海道の誇る濃厚なミルクの風味と、クロワッサンのバターの香りが口いっぱいに広がります。",
+            en: "Coated in a crisp glaze of house-cooked caramel over Iminding's signature croissant—the pastry where our story began. Inside, rich fresh cream from Tokachi, Hokkaido delivers an indulgent, milky aroma in every bite."
+            },
+            ingredients: { zh: "每日手工熬煮焦糖、日本北海道十勝鮮奶油", jp: "毎日手作りするキャラメル・日本北海道十勝産生クリーム", en: "Daily House-Cooked Caramel, Hokkaido Tokachi Fresh Cream" },
+            images: [
+            "https://i.meee.com.tw/SAkdlto.jpg",
+            "https://i.meee.com.tw/GPdikMR.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 7,
+            name: { zh: "NO.7 開心果法式捲", jp: "NO.7 ピスタチオ・フレンチロール", en: "NO.7 Pistachio French Roll" },
+            desc: {
+            zh: "千層法式捲外皮香脆，一口咬下充滿空氣感和奶油香氣。搭上滿滿的濃郁開心果餡料，在嘴巴裡融合，是喜愛開心果不可錯過的品項。",
+            jp: "外はサクサク、中はふんわりとした空気感のある千層生地に、濃厚なピスタチオクリームをたっぷりと合わせました。バターの香りとピスタチオの風味が口の中で溶け合う、ナッツ好き必見の一品です。",
+            en: "A crisp, flaky mille-feuille French roll that bursts with airy lightness and rich butter aroma on the first bite. Generously filled with velvety pistachio cream that melts seamlessly on the palate—a must-try for pistachio lovers."
+            },
+            ingredients: { zh: "西西里島開心果醬", jp: "シチリア産ピスタチオ", en: "Sicilian Pistachio Paste" },
+            images: [
+            "https://i.meee.com.tw/P6PZwG0.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 8,
+            name: { zh: "NO.8 草莓法式捲", jp: "NO.8 ストロベリー・フレンチロール", en: "NO.8 Strawberry French Roll" },
+            desc: {
+            zh: "和開心果法式捲一樣的千層體，加上比利時草莓醬調製的卡士達餡，可以說是不會出錯的甜蜜組合。最上面再放上新鮮的大湖草莓點綴，不僅提升視覺華麗度，也讓整體味道更加酸甜細緻。",
+            jp: "サクサクの生地に、ベルギー産イチゴジャムを合わせたカスタードクリームを詰め込みました。トップには新鮮な大湖（Dahu）産イチゴを飾り、見た目も華やか。酸味と甘みのバランスが絶妙な、間違いのない美味しさです。",
+            en: "Crafted with the same crisp mille-feuille pastry as our Pistachio French Roll, filled with custard blended with Belgian strawberry jam for a foolproof sweet pairing. Crowned with fresh Dahu strawberries for an elegant look and a bright, sweet-tart finish."
+            },
+            ingredients: { zh: "比利時草莓醬、大湖新鮮草莓", jp: "ベルギー産イチゴジャム・大湖産フレッシュイチゴ", en: "Belgian Strawberry Jam, Fresh Dahu Strawberries" },
+            images: [
+            "https://i.meee.com.tw/bCdLMcA.jpg"
+            ],
+            tag: null
+        },
+        {
+            id: 9,
+            name: { zh: "NO.9 明太子蛋沙拉", jp: "NO.9 明太子たまごサラダ", en: "NO.9 Mentaiko Egg Salad" },
+            desc: {
+            zh: "明太子微微的辣和鹹，剛好將蛋沙拉容易造成的膩感中和。半片炙燒的起司增加火烤香氣，提升口味豐富度，使其更加有變化，是個充滿海味值得一試的鹹口味。",
+            jp: "明太子の程よい辛味と塩気が、たまごサラダのまろやかさを引き締めます。炙りチーズの香ばしさが加わり、味わいに深みと変化をプラス。海の幸の旨味が詰まった、食事系パンとしてもおすすめの一品です。",
+            en: "The mild spice and savory salinity of mentaiko cut right through the richness of creamy egg salad. Topped with a torched half-slice of cheese for smoky depth and variety, it's a bold, ocean-kissed savory option well worth trying."
+            },
+            ingredients: { zh: "北海道明太子醬、日本 Q.B. 美乃滋、臺灣殺菌蛋", jp: "北海道産明太子ソース・日本キューピーマヨネーズ・台湾産殺菌卵", en: "Hokkaido Mentaiko Sauce, Japanese Kewpie Mayonnaise, Taiwanese Pasteurized Eggs" },
+            images: [
+            "https://i.meee.com.tw/DNeaFgY.jpg",
+            "https://i.meee.com.tw/NfKv74d.jpg"
+            ],
+            tag: "Salty"
+        },
+        {
+            id: 10,
+            name: { zh: "NO.10 鮭魚蛋沙拉", jp: "NO.10 サーモンたまごサラダ", en: "NO.10 Salmon Egg Salad" },
+            desc: {
+            zh: "選用炙燒鮭魚，表面微微焦香，保留鮭魚本身的油脂香氣。搭配微甜起司醬，讓整體風味多了一份柔和與圓潤。再加入檸檬乳酪餡，帶出淡淡清爽的酸香，平衡濃郁口感，讓層次更清新。",
+            jp: "表面を軽く炙ったスモークサーモンを使用し、脂の旨味を閉じ込めました。ほんのり甘いチーズソースと、レモンチーズフィリングの爽やかな酸味が、濃厚な味わいをさっぱりとまとめ上げ、上品な層を作り出しています。",
+            en: "Made with lightly torched smoked salmon that seals in its savory aroma and natural richness. Paired with a lightly sweet cheese sauce for a smooth, rounded finish, plus lemon cream cheese filling that adds a refreshing hint of citrus acidity to brighten every layer."
+            },
+            ingredients: { zh: "煙燻鮭魚、臺灣殺菌蛋", jp: "スモークサーモン・台湾産殺菌卵", en: "Smoked Salmon, Taiwanese Pasteurized Eggs" },
+            images: [
+            "https://i.meee.com.tw/4y1uGAQ.jpg",
+            "https://i.meee.com.tw/Fo2zdLM.jpg"
+            ],
+            tag: "Salty"
+        }
+        ];
+
+        // ==========================================
+        // 2. 得獎訊息資料
+        // ==========================================
+        const newsData = {
+        title: {
+            zh: "獻烘焙千層捲捲酥禮盒，走上國際，榮獲 iTQi 絕佳風味三星肯定",
+            jp: "獻ベーカリー「ミルフィーユロール」、世界へ。iTQi優秀味覚賞で最高ランク『三ツ星』を獲得",
+            en: "Iminding Bakery's Mille-Feuille Roll Gift Box Goes Global, Winning the 3-Star iTQi Superior Taste Award"
+        },
+        date: "2025.12.05",
+        content: [
+            {
+            type: 'text',
+            zh: "今年，我們帶著「千層捲捲酥」首度參與有「食品界米其林」之稱的 iTQi（International Taste Institute）國際風味評鑑。",
+            jp: "今年、私たちは「ミルフィーユロール（千層捲捲酥）」を携え、「食品のミシュラン」と称される iTQi（国際味覚審査機構）に初参加しました。",
+            en: 'This year, we entered our Mille-Feuille Roll for the very first time in the International Taste Institute (iTQi) evaluation—widely known as the "Michelin Guide of the food world."'
+            },
+            {
+            type: 'text',
+            zh: "在完全不揭露品牌、不談故事背景的盲測制度下，千層捲捲酥獲得 90.8 分高分評價，一舉拿下評鑑中的最高榮譽——三星認證。",
+            jp: "ブランドや背景を一切明かさないブラインドテストにおいて、90.8点という高評価を獲得し、最高栄誉である「三ツ星」に輝きました。",
+            en: "Under a strict blind-tasting process with no brand names or background stories disclosed, our Mille-Feuille Roll earned an impressive score of 90.8 and claimed the highest distinction: the 3-Star Superior Taste Award."
+            },
+            {
+            type: 'image',
+            src: "https://i.meee.com.tw/0TqbHxZ.png"
+            },
+            {
+            type: 'text',
+            zh: "這是從台中老宅誕生的千層捲捲酥，成為世界專業味蕾一致認可的好味道！是目前唯一獲得三星認證的千層捲捲酥。",
+            jp: "台中の古民家から生まれたこのお菓子が、世界のプロフェッショナルの味覚に認められたのです！現在、三ツ星を獲得した唯一のミルフィーユロールとなっています。",
+            en: "Born in a historic Taichung house, our Mille-Feuille Roll has won unanimous acclaim from the world's most discerning professional palates—and stands as the only Mille-Feuille Roll to receive 3-Star certification."
+            },
+            {
+            type: 'text',
+            zh: "評審特別點出了三個關鍵亮點：\n1. 酥鬆脆度表現精準、層次清晰\n2. 焦糖化收尾乾淨俐落，風味記憶點鮮明\n3. 整體表現穩定成熟，每一口都展現出一致的專業完成度",
+            jp: "審査員は特に以下の3点を高く評価しました：\n1. 正確なサクサク感と、はっきりとした層の重なり\n2. キャラメリゼの仕上がりが美しく、風味の印象が鮮烈\n3. 全体的に安定した完成度で、一口ごとにプロの職人技を感じる",
+            en: "The jury highlighted three standout qualities:\n1. Precise flaky crispness with cleanly defined layers\n2. A crisp, clean caramelized finish with a memorable flavor profile\n3. Consistent, mature craftsmanship—delivering professional-grade quality in every bite"
+            },
+            {
+            type: 'image',
+            src: "https://i.meee.com.tw/A1GNrPS.png"
+            },
+            {
+            type: 'text',
+            zh: "我們始終相信，風味是靠選擇與堅持不斷堆疊呈現。使用法國 AOP 認證奶油、嚴選食材與台灣蛋，採用職人等級的反覆折疊、捲製工法，讓層層結構清楚、入口即化。",
+            jp: "風味は、選択とこだわりの積み重ねであると信じています。フランス産AOP認定バター、厳選された食材、そして台湾産の卵を使用。職人技による繰り返しの折り込み工程が、口の中で溶けるような層を生み出します。",
+            en: "We have always believed that extraordinary flavor is built through deliberate choices and unwavering dedication. Crafted with French AOP-certified butter, carefully selected ingredients, and Taiwanese eggs, each roll undergoes repeated artisan folding and rolling to achieve distinct, melt-in-your-mouth layers."
+            }
+        ],
+        headerImage: "https://i.meee.com.tw/Yg50QGQ.png"
+        };
+
+        // ==========================================
+        // 3. 店家資訊資料
+        // ==========================================
+        const storeData = {
+        header: {
+            zh: "本次特別企劃：品嚐「獻烘焙」的極致甜點，並於「貝與果」的優雅空間進行直播拍攝。",
+            jp: "今回の特別企画：「獻（Iminding）」の絶品スイーツを、「貝と果（Bei & Guo）」の優雅な空間で撮影・試食します。",
+            en: "Special Feature: Savor exquisite pastries from Iminding Bakery, filmed and livestreamed in the elegant space of Bagel & Bagels (Bei & Guo)."
+        },
+        iminding: {
+            name: { zh: "獻 烘焙 Iminding", jp: "獻 烘焙 Iminding", en: "Iminding Bakery (獻 烘焙)" },
+            label: { zh: "產品提供方", jp: "商品提供", en: "Product Provider" },
+            address: {
+                zh: "403台中市西區五權一街57號",
+                jp: "403台中市西區五權一街57號",
+                en: "No. 57, Wuquan 1st St., West Dist., Taichung City 403, Taiwan"
+            },
+            link: "https://maps.app.goo.gl/VawsiiBTtH2BBYb9A"
+        },
+        beiAndGuo: {
+            name: { zh: "貝與果 (Bagel & Bagels)", jp: "貝與果 (Bagel & Bagels)", en: "Bagel & Bagels (貝與果)" },
+            label: { zh: "攝影場地", jp: "撮影場所", en: "Filming Venue" },
+            address: {
+                zh: "403台中市西區五權一街88號",
+                jp: "403台中市西區五權一街88號",
+                en: "No. 88, Wuquan 1st St., West Dist., Taichung City 403, Taiwan"
+            },
+            link: "https://maps.app.goo.gl/H6N7FrEVQ9YtwrqE8"
+        },
+        route: {
+            distance: { zh: "距離約 500 公尺", jp: "距離約 500m", en: "Approx. 500 m" },
+            time: { zh: "步行約 6 分鐘", jp: "徒歩約 6 分", en: "Approx. 6 min walk" }
+        }
+        };
+
+        // ==========================================
+        // 4. 歡迎畫面元件
+        // ==========================================
+        function WelcomeScreen({ onSelectLang }) {
+        return (
+            <div className="fixed inset-0 z-50 bg-stone-50 flex flex-col items-center justify-center p-6 sm:p-8 overflow-y-auto overflow-x-hidden animate-in fade-in duration-500">
+            
+            {/* 裝飾圓環 */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140vw] h-[140vw] bg-white rounded-full opacity-50 blur-3xl pointer-events-none"></div>
+
+            <div className="relative z-10 flex flex-col items-center max-w-sm w-full my-auto">
+                {/* Logo (放大版) */}
+                <div className="w-64 h-64 sm:w-72 sm:h-72 mb-8 sm:mb-10 relative animate-in zoom-in duration-1000">
+                <img 
+                    src={LOGO_URL} 
+                    alt="Iminding Logo" 
+                    className="w-full h-full object-contain drop-shadow-md"
+                />
+                </div>
+
+                {/* 標語 */}
+                <div className="text-center mb-10 sm:mb-12 space-y-2.5">
+                <h1 className="text-2xl font-bold text-amber-900 tracking-wider">
+                    做最好的禮，給最重要的人。
+                </h1>
+                <p className="text-stone-500 text-sm font-medium">
+                    (最高の贈り物を、最も大切な人へ。)
+                </p>
+                <p className="text-stone-400 text-xs font-medium tracking-wide">
+                    The finest gift for those who matter most.
+                </p>
+                </div>
+
+                {/* 語言選擇按鈕 */}
+                <div className="grid grid-cols-3 gap-3 w-full">
+                {LANG_OPTIONS.map((opt) => (
+                    <button
+                        key={opt.code}
+                        onClick={() => onSelectLang(opt.code)}
+                        className="flex flex-col items-center justify-center p-3.5 sm:p-4 bg-white border-2 border-amber-100 rounded-2xl shadow-sm hover:border-amber-300 hover:bg-amber-50 active:scale-95 transition-all group"
+                    >
+                        <span className="text-3xl mb-2 group-hover:-translate-y-1 transition-transform duration-300">{opt.flag}</span>
+                        <span className="font-bold text-stone-800 text-base sm:text-lg">{opt.label}</span>
+                    </button>
+                ))}
+                </div>
+                
+                <p className="mt-8 text-xs text-stone-400 font-light tracking-widest">
+                IMINDING BAKERY
+                </p>
+            </div>
+            </div>
+        );
+        }
+
+        // ==========================================
+        // 5. 店家資訊元件
+        // ==========================================
+        function StoreInfoSection({ info, lang }) {
+        return (
+            <main className="p-4 max-w-md mx-auto space-y-6">
+            
+            {/* 1. 合作概念說明 */}
+            <div className="bg-amber-50 p-6 rounded-3xl border border-amber-100 text-center">
+                <p className="text-amber-900 font-medium leading-relaxed">
+                {info.header[lang]}
+                </p>
+            </div>
+
+            <div className="relative">
+                {/* 2. 獻烘焙 Card */}
+                <div className="bg-white rounded-2xl p-6 shadow-sm border border-stone-100 relative z-10">
+                <div className="flex justify-between items-start mb-4">
+                    <div className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">
+                        {info.iminding.label[lang]}
+                    </div>
+                    <div className="p-2 bg-stone-50 rounded-full">
+                    <ShoppingBag size={20} className="text-stone-400" />
+                    </div>
+                </div>
+                <h3 className="text-xl font-bold text-stone-800 mb-2">{info.iminding.name[lang]}</h3>
+                <div className="flex items-start gap-2 text-stone-500 text-sm mb-6">
+                    <MapPin size={16} className="mt-0.5 shrink-0" />
+                    <p>{info.iminding.address[lang]}</p>
+                </div>
+                <a 
+                    href={info.iminding.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 w-full py-3 bg-white border-2 border-stone-200 text-stone-600 rounded-xl font-bold text-sm hover:bg-stone-50 transition-colors"
+                >
+                    <MapPin size={16} />
+                    {uiText.googleMap[lang]}
+                </a>
+                </div>
+
+                {/* 3. 路線視覺圖 (Visual Route) */}
+                <div className="py-8 flex flex-col items-center justify-center relative -my-4 z-0">
+                <div className="absolute top-0 bottom-0 left-1/2 w-0.5 border-l-2 border-dashed border-stone-300 -translate-x-1/2"></div>
+                
+                <div className="bg-white px-4 py-2 rounded-full border border-stone-200 shadow-sm z-10 flex flex-col items-center gap-1">
+                    <span className="text-stone-400 text-[10px] font-bold uppercase tracking-wider">
+                    {uiText.distanceLabel[lang]}
+                    </span>
+                    <div className="flex items-center gap-4 text-xs font-bold text-stone-600">
+                        <span className="flex items-center gap-1">
+                        <MapPin size={12} /> {info.route.distance[lang]}
+                        </span>
+                        <span className="w-1 h-1 bg-stone-300 rounded-full"></span>
+                        <span className="flex items-center gap-1">
+                        <Navigation size={12} /> {info.route.time[lang]}
+                        </span>
+                    </div>
+                </div>
+                </div>
+
+                {/* 4. 貝與果 Card */}
+                <div className="bg-white rounded-2xl p-6 shadow-sm border border-stone-100 relative z-10">
+                <div className="flex justify-between items-start mb-4">
+                    <div className="bg-stone-800 text-white text-[10px] font-bold px-2 py-1 rounded-full uppercase tracking-wider">
+                        {info.beiAndGuo.label[lang]}
+                    </div>
+                    <div className="p-2 bg-stone-50 rounded-full">
+                    <UtensilsCrossed size={20} className="text-stone-400" />
+                    </div>
+                </div>
+                <h3 className="text-xl font-bold text-stone-800 mb-2">{info.beiAndGuo.name[lang]}</h3>
+                <div className="flex items-start gap-2 text-stone-500 text-sm mb-6">
+                    <MapPin size={16} className="mt-0.5 shrink-0" />
+                    <p>{info.beiAndGuo.address[lang]}</p>
+                </div>
+                <a 
+                    href={info.beiAndGuo.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-2 w-full py-3 bg-stone-800 text-white rounded-xl font-bold text-sm hover:bg-stone-700 transition-colors shadow-lg shadow-stone-200"
+                >
+                    <MapPin size={16} />
+                    {uiText.googleMap[lang]}
+                </a>
+                </div>
+            </div>
+            
+            <div className="pt-8 text-center">
+                <span className="text-stone-300 text-xs font-bold tracking-widest uppercase">
+                Special Collaboration
+                </span>
+            </div>
+            </main>
+        );
+        }
+
+        // ==========================================
+        // 6. Menu Section
+        // ==========================================
+        function MenuSection({ products, lang, onSelect }) {
+        return (
+            <main className="p-4 max-w-md mx-auto">
+            <div className="grid grid-cols-2 gap-4">
+                {products.map((product) => (
+                <div
+                    key={product.id}
+                    className="group bg-white rounded-2xl p-0 shadow-sm border border-stone-100 hover:shadow-md hover:border-amber-200 transition-all text-left flex flex-col items-center overflow-hidden cursor-pointer"
+                    onClick={() => onSelect(product)}
+                >
+                    <div className="w-full aspect-[4/3] overflow-hidden relative">
+                    <img 
+                        src={product.images[0]} 
+                        alt={product.name[lang]} 
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent opacity-60"></div>
+                    {product.tag && (
+                        <div className="absolute bottom-2 right-2 bg-white/90 backdrop-blur px-2 py-0.5 rounded text-[10px] font-bold text-amber-900 uppercase tracking-wide">
+                        {product.tag}
+                        </div>
+                    )}
+                    </div>
+                    
+                    <div className="p-4 w-full flex flex-col items-center">
+                    <h3 className={`font-bold text-center mb-2 text-stone-800 ${
+                        lang === 'en'
+                            ? 'text-sm leading-snug line-clamp-2 min-h-[2.5rem] flex items-center justify-center'
+                            : 'text-lg leading-tight line-clamp-1'
+                    }`}>
+                        {product.name[lang]}
+                    </h3>
+                    <p className="text-xs text-stone-400 text-center flex items-center gap-1">
+                        {uiText.viewDetails[lang]} <ChevronRight size={12} />
+                    </p>
+                    </div>
+                </div>
+                ))}
+            </div>
+            </main>
+        );
+        }
+
+        // ==========================================
+        // 7. News Section
+        // ==========================================
+        function NewsSection({ news, lang }) {
+        return (
+            <main className="p-4 max-w-md mx-auto">
+            <div className="bg-white rounded-3xl overflow-hidden shadow-sm border border-stone-100 mb-6">
+                {/* 新聞首圖 */}
+                <div className="relative w-full aspect-video">
+                <img 
+                    src={news.headerImage} 
+                    alt="Award Ceremony" 
+                    className="w-full h-full object-cover"
+                />
+                <div className="absolute top-4 left-4 bg-amber-600 text-white px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 shadow-lg border border-white/20">
+                    <Award size={14} />
+                    {uiText.awardBadge[lang]}
+                </div>
+                </div>
+
+                {/* 新聞內容 */}
+                <div className="p-6">
+                <div className="text-stone-400 text-xs font-bold mb-2 tracking-wider flex items-center gap-2">
+                    <Star size={12} className="text-amber-500 fill-amber-500" />
+                    {news.date}
+                </div>
+                
+                <h2 className="text-2xl font-bold text-stone-900 leading-tight mb-6">
+                    {news.title[lang]}
+                </h2>
+
+                <div className={`space-y-6 text-stone-600 leading-relaxed text-sm ${lang === 'en' ? 'text-left' : 'text-justify'}`}>
+                    {news.content.map((block, index) => {
+                    // 渲染圖片區塊
+                    if (block.type === 'image') {
+                        return (
+                        <div key={index} className="rounded-xl overflow-hidden shadow-sm border border-stone-100 my-4">
+                            <img src={block.src} alt="News Content" className="w-full h-auto" />
+                        </div>
+                        );
+                    }
+                    // 渲染文字區塊
+                    return (
+                        <p key={index} className={block[lang].includes('1.') ? 'bg-amber-50 p-4 rounded-xl border border-amber-100' : ''}>
+                        {block[lang].split('\n').map((line, i) => (
+                            <React.Fragment key={i}>
+                            {line}
+                            {i < block[lang].split('\n').length - 1 && <br />}
+                            </React.Fragment>
+                        ))}
+                        </p>
+                    );
+                    })}
+                </div>
+                
+                <div className="mt-8 pt-6 border-t border-stone-100 flex items-center justify-center">
+                    <span className="text-amber-800 font-bold text-sm tracking-widest uppercase">
+                    Iminding Bakery
+                    </span>
+                </div>
+                </div>
+            </div>
+            </main>
+        );
+        }
+
+        // ==========================================
+        // 8. Product Modal
+        // ==========================================
+        function ProductModal({ product, lang, onSelectLang, onClose }) {
+        const [currentImageIndex, setCurrentImageIndex] = useState(0);
+        const scrollContainerRef = useRef(null);
+
+        const handleScroll = () => {
+            if (scrollContainerRef.current) {
+            const { scrollLeft, clientWidth } = scrollContainerRef.current;
+            const index = Math.round(scrollLeft / clientWidth);
+            setCurrentImageIndex(index);
+            }
+        };
+
+        const scrollToImage = (index) => {
+            if (scrollContainerRef.current) {
+            const width = scrollContainerRef.current.clientWidth;
+            scrollContainerRef.current.scrollTo({
+                left: width * index,
+                behavior: 'smooth'
+            });
+            }
+        };
+
+        return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div 
+                className="absolute inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
+                onClick={onClose}
+            ></div>
+
+            <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300 max-h-[85vh] flex flex-col">
+                <div className="absolute top-0 left-0 right-0 z-20 flex justify-between items-start p-4 pointer-events-none">
+                <div className="pointer-events-auto">
+                    <span className="bg-black/50 backdrop-blur text-white text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-wide border border-white/20">
+                    {currentImageIndex + 1} / {product.images.length}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 pointer-events-auto">
+                    <LangSwitcher lang={lang} onSelectLang={onSelectLang} variant="modal" />
+                    <button 
+                    onClick={onClose}
+                    className="bg-black/50 hover:bg-black/70 backdrop-blur text-white p-2 rounded-full shadow-sm transition-colors border border-white/20"
+                    >
+                    <X size={20} />
+                    </button>
+                </div>
+                </div>
+
+                <div className="overflow-y-auto pb-10">
+                <div className="relative w-full aspect-square bg-stone-100">
+                    <div 
+                    ref={scrollContainerRef}
+                    className="w-full h-full flex overflow-x-auto snap-x snap-mandatory scrollbar-hide"
+                    onScroll={handleScroll}
+                    >
+                    {product.images.map((img, idx) => (
+                        <div key={idx} className="w-full h-full flex-shrink-0 snap-center flex items-center justify-center p-4">
+                        <img 
+                            src={img} 
+                            alt={`${product.name[lang]} - ${idx + 1}`} 
+                            className="max-w-full max-h-full object-contain drop-shadow-md"
+                        />
+                        </div>
+                    ))}
+                    </div>
+                    {product.images.length > 1 && (
+                    <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-1.5">
+                        {product.images.map((_, idx) => (
+                        <div 
+                            key={idx} 
+                            className={`w-2 h-2 rounded-full transition-all shadow-sm ${
+                            idx === currentImageIndex ? 'bg-amber-600 w-4' : 'bg-stone-300'
+                            }`}
+                        />
+                        ))}
+                    </div>
+                    )}
+                </div>
+
+                <div className="px-6 pt-6">
+                    <div className="mb-6">
+                    <span className="text-amber-600 text-xs font-bold tracking-wider uppercase mb-1 block">
+                        {product.id < 10 ? `0${product.id}` : product.id} {product.tag ? `• ${product.tag}` : ''}
+                    </span>
+                    <h2 className="text-2xl font-bold text-stone-900 leading-tight">
+                        {product.name[lang]}
+                    </h2>
+                    <p className="text-stone-400 text-sm mt-1">
+                        {product.name[lang === 'zh' ? 'en' : 'zh']}
+                    </p>
+                    </div>
+
+                    <div className="mb-6 space-y-2">
+                    <div className="flex items-center gap-2 text-amber-800 font-bold text-sm uppercase tracking-wide px-1">
+                        <Info size={16} />
+                        {uiText.highlights[lang]}
+                    </div>
+                    <p className="text-stone-600 leading-relaxed text-base bg-stone-50 p-4 rounded-xl border border-stone-100">
+                        {product.desc[lang]}
+                    </p>
+                    </div>
+
+                    <div className="space-y-2 mb-8">
+                    <div className="flex items-center gap-2 text-amber-800 font-bold text-sm uppercase tracking-wide px-1">
+                        <Utensils size={16} />
+                        {uiText.ingredients[lang]}
+                    </div>
+                    <div className="flex items-start gap-3 bg-amber-50/50 p-4 rounded-xl border border-amber-100">
+                        <Leaf size={18} className="text-amber-600 mt-0.5 shrink-0" />
+                        <p className="text-stone-700 text-sm font-medium">
+                        {product.ingredients[lang]}
+                        </p>
+                    </div>
+                    </div>
+
+                    <button 
+                    onClick={onClose}
+                    className="w-full py-3 bg-stone-900 text-white rounded-xl font-bold text-sm active:bg-stone-800 transition-colors mb-6 shadow-lg shadow-stone-200"
+                    >
+                    {uiText.close[lang]}
+                    </button>
+                </div>
+                </div>
+            </div>
+            </div>
+        );
+        }
+
+        // ==========================================
+        // 9. 主程式
+        // ==========================================
+        function App() {
+        const [lang, setLang] = useState('zh');
+        // 'welcome' | 'menu' | 'news' | 'info'
+        const [currentView, setCurrentView] = useState('welcome'); 
+        const [selectedProduct, setSelectedProduct] = useState(null);
+        
+        // 處理歡迎頁面語言選擇
+        const handleLangSelect = (selectedLang) => {
+            setLang(selectedLang);
+            setCurrentView('menu');
+        };
+
+        const goHome = () => {
+            setCurrentView('welcome');
+        };
+
+        useEffect(() => {
+            document.documentElement.lang = HTML_LANG_MAP[lang] || 'zh-TW';
+        }, [lang]);
+
+        // Scroll to top on view change
+        useEffect(() => {
+            window.scrollTo(0, 0);
+        }, [currentView]);
+
+        return (
+            <div className="min-h-screen bg-stone-50 text-stone-800 font-sans pb-24 relative">
+            
+            {/* 歡迎畫面 (覆蓋在最上層) */}
+            {currentView === 'welcome' ? (
+                <WelcomeScreen onSelectLang={handleLangSelect} />
+            ) : (
+                <>
+                {/* 頂部導航欄 */}
+                <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm shadow-sm px-4 py-3 flex justify-between items-center gap-2 border-b border-stone-200 pt-safe">
+                    <div className="flex items-center gap-3 min-w-0">
+                    {/* 頂部 Logo */}
+                    <img 
+                        src={LOGO_URL} 
+                        alt="Logo" 
+                        className="w-10 h-10 object-contain shrink-0" 
+                    />
+                    <div className="min-w-0">
+                        <h1 className="text-lg font-bold tracking-tight text-amber-900 leading-tight truncate">
+                        {uiText.brandTitle[lang]}
+                        </h1>
+                        <p className="text-[10px] text-stone-500 truncate">
+                        {uiText.tagline[lang]}
+                        </p>
+                    </div>
+                    </div>
+                    
+                    <div className="flex items-center gap-2 shrink-0">
+                    <LangSwitcher lang={lang} onSelectLang={setLang} variant="header" />
+                    
+                    {/* 回首頁按鈕 */}
+                    <button 
+                        onClick={goHome}
+                        className="bg-stone-100 text-stone-500 p-1.5 rounded-full hover:bg-stone-200 active:scale-95 transition-all border border-stone-200"
+                        title={uiText.backHome[lang]}
+                    >
+                        <Home size={16} />
+                    </button>
+                    </div>
+                </div>
+
+                {/* 主要內容區 (根據 currentView 切換) */}
+                <div className="animate-in fade-in duration-300">
+                    {currentView === 'menu' && (
+                    <MenuSection 
+                        products={products} 
+                        lang={lang} 
+                        onSelect={setSelectedProduct} 
+                    />
+                    )}
+                    {currentView === 'news' && (
+                    <NewsSection 
+                        news={newsData} 
+                        lang={lang} 
+                    />
+                    )}
+                    {currentView === 'info' && (
+                    <StoreInfoSection 
+                        info={storeData}
+                        lang={lang}
+                    />
+                    )}
+                </div>
+
+                {/* 底部導航欄 (Bottom Navigation) */}
+                <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-stone-200 flex justify-around items-center pb-safe z-40 shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+                    <button 
+                    onClick={() => setCurrentView('menu')}
+                    className={`flex flex-col items-center gap-1 py-3 w-full transition-colors ${
+                        currentView === 'menu' ? 'text-amber-700 bg-amber-50' : 'text-stone-400 hover:text-stone-600'
+                    }`}
+                    >
+                    <ShoppingBag size={24} strokeWidth={currentView === 'menu' ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold tracking-wide">
+                        {uiText.navMenu[lang]}
+                    </span>
+                    </button>
+
+                    <div className="w-px h-8 bg-stone-100"></div>
+
+                    <button 
+                    onClick={() => setCurrentView('news')}
+                    className={`flex flex-col items-center gap-1 py-3 w-full transition-colors ${
+                        currentView === 'news' ? 'text-amber-700 bg-amber-50' : 'text-stone-400 hover:text-stone-600'
+                    }`}
+                    >
+                    <Award size={24} strokeWidth={currentView === 'news' ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold tracking-wide">
+                        {uiText.navNews[lang]}
+                    </span>
+                    </button>
+
+                    <div className="w-px h-8 bg-stone-100"></div>
+
+                    <button 
+                    onClick={() => setCurrentView('info')}
+                    className={`flex flex-col items-center gap-1 py-3 w-full transition-colors ${
+                        currentView === 'info' ? 'text-amber-700 bg-amber-50' : 'text-stone-400 hover:text-stone-600'
+                    }`}
+                    >
+                    <MapPin size={24} strokeWidth={currentView === 'info' ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold tracking-wide">
+                        {uiText.navInfo[lang]}
+                    </span>
+                    </button>
+                </div>
+
+                {/* 產品詳情彈窗 */}
+                {selectedProduct && (
+                    <ProductModal 
+                    product={selectedProduct} 
+                    lang={lang} 
+                    onSelectLang={setLang}
+                    onClose={() => setSelectedProduct(null)} 
+                    />
+                )}
+                </>
+            )}
+            </div>
+        );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
